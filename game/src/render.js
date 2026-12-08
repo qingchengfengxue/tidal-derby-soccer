@@ -275,39 +275,56 @@ export function createRenderer(canvas, crowd) {
     const club = TEAMS[player.team];
     const controlled = player.index === humanIndex;
     const stride = Math.sin(time * 9 + player.index * 1.7);
+    const stamina = Math.max(0, Math.min(1, player.stamina ?? 1));
 
-    drawEllipse(context, player.x + 2, player.y + 13, 14, 5.5, COLOURS.shadow);
+    drawEllipse(context, player.x + 2, player.y + 16, 17, 6, COLOURS.shadow);
 
     context.strokeStyle = '#152030';
-    context.lineWidth = 4.5;
+    context.lineWidth = 5;
     context.lineCap = 'round';
-    drawLine(context, player.x - 4, player.y + 5, player.x - 5 + stride * 3, player.y + 14);
-    drawLine(context, player.x + 4, player.y + 5, player.x + 5 - stride * 3, player.y + 14);
+    drawLine(context, player.x - 5, player.y + 7, player.x - 6 + stride * 3, player.y + 18);
+    drawLine(context, player.x + 5, player.y + 7, player.x + 6 - stride * 3, player.y + 18);
 
-    drawCircle(context, player.x, player.y, 12.5, club.kit, club.trim, 2.2);
-    drawCircle(context, player.x, player.y - 9, 6.8, club.skin, 'rgba(0,0,0,0.20)', 1);
-    text(context, player.number, player.x, player.y + 1, 10.5, '#ffffff', 'center', 900);
+    drawCircle(context, player.x, player.y, 15.2, club.kit, club.trim, 2.4);
+    drawCircle(context, player.x, player.y - 10.5, 7.4, club.skin, 'rgba(0,0,0,0.20)', 1.1);
+    text(context, player.number, player.x, player.y + 1, 12.5, '#ffffff', 'center', 900);
 
-    roundedPanel(context, player.x - 27, player.y + 17, 54, 14, 5, 'rgba(5,12,20,0.74)');
-    text(context, player.short || `#${player.number}`, player.x, player.y + 24, 8.5, '#eaf4ff', 'center', 800);
+    // Low-opacity name tag: readable up close, subordinate to the kit at thumbnail size.
+    roundedPanel(context, player.x - 26, player.y + 20, 52, 12, 4, 'rgba(5,12,20,0.52)');
+    text(context, player.short || `#${player.number}`, player.x, player.y + 26, 8, 'rgba(234,244,255,0.72)', 'center', 800);
+
+    // Per-player stamina strip under the boots, tinted by team but desaturated.
+    const barWidth = 32;
+    const barY = player.y + 35;
+    roundedPanel(context, player.x - barWidth / 2, barY, barWidth, 4, 2, 'rgba(4,10,18,0.72)');
+    context.fillStyle = player.team === 0 ? 'rgba(105,230,255,0.72)' : 'rgba(255,185,120,0.72)';
+    roundedPanel(
+      context,
+      player.x - barWidth / 2 + 1,
+      barY + 1,
+      Math.max(1, (barWidth - 2) * stamina),
+      2,
+      1,
+      context.fillStyle,
+    );
 
     if (controlled) {
       const bob = Math.sin(time * 5) * 2;
       context.fillStyle = COLOURS.gold;
       context.beginPath();
-      context.moveTo(player.x, player.y - 37 + bob);
-      context.lineTo(player.x - 8, player.y - 50 + bob);
-      context.lineTo(player.x + 8, player.y - 50 + bob);
+      context.moveTo(player.x, player.y - 42 + bob);
+      context.lineTo(player.x - 9, player.y - 56 + bob);
+      context.lineTo(player.x + 9, player.y - 56 + bob);
       context.closePath();
       context.fill();
 
       context.beginPath();
-      context.arc(player.x, player.y, 21, 0, Math.PI * 2);
-      context.strokeStyle = 'rgba(255,210,87,0.28)';
+      context.arc(player.x, player.y, 25, 0, Math.PI * 2);
+      context.strokeStyle = 'rgba(255,210,87,0.26)';
       context.lineWidth = 4;
       context.stroke();
       context.beginPath();
-      context.arc(player.x, player.y, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * player.stamina);
+      context.arc(player.x, player.y, 25, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * stamina);
       context.strokeStyle = COLOURS.gold;
       context.lineWidth = 3;
       context.stroke();
@@ -325,32 +342,40 @@ export function createRenderer(canvas, crowd) {
         context,
         part.x,
         part.y - part.z * 0.16,
-        2 + strength * 4,
-        `rgba(255,255,255,${(strength * 0.26).toFixed(3)})`,
+        3 + strength * 5.5,
+        `rgba(105,230,255,${(strength * 0.36).toFixed(3)})`,
+      );
+      drawCircle(
+        context,
+        part.x,
+        part.y - part.z * 0.16,
+        1.5 + strength * 2.5,
+        `rgba(255,255,255,${(strength * 0.44).toFixed(3)})`,
       );
     }
 
     const lift = ball.z * 0.2;
+    const ballRadius = 9.5 + ball.z * 0.014;
     drawEllipse(
       context,
       ball.x,
-      ball.y + 5,
-      Math.max(3, 7 - Math.min(ball.z / 30, 4)),
-      3,
-      `rgba(0,0,0,${(0.30 * (1 - Math.min(ball.z / 120, 0.8))).toFixed(3)})`,
+      ball.y + 6,
+      Math.max(4, 9 - Math.min(ball.z / 30, 4)),
+      3.4,
+      `rgba(0,0,0,${(0.32 * (1 - Math.min(ball.z / 120, 0.8))).toFixed(3)})`,
     );
-    drawCircle(context, ball.x, ball.y - lift, 7.5 + ball.z * 0.012, COLOURS.ball, 'rgba(40,60,80,0.6)', 1.2);
+    drawCircle(context, ball.x, ball.y - lift, ballRadius, COLOURS.ball, 'rgba(40,60,80,0.72)', 1.5);
 
     context.save();
     context.translate(ball.x, ball.y - lift);
     context.rotate(ball.spin || 0);
-    context.strokeStyle = 'rgba(40,58,78,0.8)';
-    context.lineWidth = 1.5;
+    context.strokeStyle = 'rgba(40,58,78,0.85)';
+    context.lineWidth = 1.8;
     context.beginPath();
-    context.moveTo(-5, -3);
-    context.quadraticCurveTo(0, 0, 5, 3);
-    context.moveTo(5, -3);
-    context.quadraticCurveTo(0, 0, -5, 3);
+    context.moveTo(-ballRadius * 0.62, -ballRadius * 0.42);
+    context.quadraticCurveTo(0, 0, ballRadius * 0.62, ballRadius * 0.42);
+    context.moveTo(ballRadius * 0.62, -ballRadius * 0.42);
+    context.quadraticCurveTo(0, 0, -ballRadius * 0.62, ballRadius * 0.42);
     context.stroke();
     context.restore();
   }
@@ -444,13 +469,25 @@ export function createRenderer(canvas, crowd) {
     );
     text(
       context,
-      `${world.formationName}  ·  ${world.weather.label}  ·  xG ${xgValue(world, 0).toFixed(1)}-${xgValue(world, 1).toFixed(1)}`,
+      `${world.formationName} · ${world.weather.label} · xG ${xgValue(world, 0).toFixed(1)}-${xgValue(world, 1).toFixed(1)}`,
       x + width / 2,
-      y + 125,
-      10,
+      y + 116,
+      9.5,
       COLOURS.hudText,
       'center',
       700,
+    );
+    const active = world.players[world.humanIndex];
+    const activeStamina = Math.round((active?.stamina ?? 1) * 100);
+    text(
+      context,
+      active ? `ACTIVE ${active.number} · ${activeStamina}% STAMINA` : '',
+      x + width / 2,
+      y + 130,
+      9.5,
+      active?.team === 0 ? COLOURS.cyan : '#ffb978',
+      'center',
+      800,
     );
   }
 
@@ -524,18 +561,23 @@ export function createRenderer(canvas, crowd) {
   }
 
   function drawFullTime(world) {
-    roundedPanel(context, 292, 146, 696, 386, 16, '#06111f');
+    // Compact, slightly translucent card: the pitch, both goals and the terraces
+    // must remain visible in the final screenshot.
+    const cardX = 412;
+    const cardY = 142;
+    const cardWidth = 456;
+    roundedPanel(context, cardX, cardY, cardWidth, 292, 14, 'rgba(6,17,31,0.92)');
     context.fillStyle = COLOURS.gold;
-    context.fillRect(292, 146, 696, 6);
-    text(context, 'FULL TIME', 640, 196, 54, COLOURS.gold, 'center', 900);
+    context.fillRect(cardX, cardY, cardWidth, 5);
+    text(context, 'FULL TIME', PITCH.centreX, 188, 38, COLOURS.gold, 'center', 900);
 
     const champion = world.champion ?? (world.score[0] === world.score[1] ? null : (world.score[0] > world.score[1] ? 0 : 1));
     text(
       context,
       champion === null ? 'HARBOR CUP · SHARED SPOILS' : `${CUP.trophy} · ${TEAMS[champion].name.toUpperCase()}`,
       PITCH.centreX,
-      236,
-      17,
+      222,
+      12.5,
       champion === null ? COLOURS.hudText : COLOURS.cyan,
       'center',
       800,
@@ -544,30 +586,30 @@ export function createRenderer(canvas, crowd) {
       context,
       `${TEAMS[0].short}  ${world.score[0]}   -   ${world.score[1]}  ${TEAMS[1].short}`,
       PITCH.centreX,
-      290,
-      48,
+      268,
+      36,
       '#ffffff',
       'center',
       900,
     );
 
-    const columns = [420, 600, 730, 860];
-    text(context, 'TEAM', columns[0], 336, 13, COLOURS.muted, 'center', 800);
-    text(context, 'SHOTS', columns[1], 336, 13, COLOURS.muted, 'center', 800);
-    text(context, 'xG', columns[2], 336, 13, COLOURS.muted, 'center', 800);
-    text(context, 'POSS', columns[3], 336, 13, COLOURS.muted, 'center', 800);
+    const columns = [494, 614, 710, 806];
+    text(context, 'TEAM', columns[0], 304, 11.5, COLOURS.muted, 'center', 800);
+    text(context, 'SHOTS', columns[1], 304, 11.5, COLOURS.muted, 'center', 800);
+    text(context, 'xG', columns[2], 304, 11.5, COLOURS.muted, 'center', 800);
+    text(context, 'POSS', columns[3], 304, 11.5, COLOURS.muted, 'center', 800);
     context.strokeStyle = 'rgba(255,255,255,0.18)';
     context.lineWidth = 1;
-    drawLine(context, 356, 352, 924, 352);
+    drawLine(context, 450, 318, 850, 318);
 
     for (let team = 0; team < 2; team += 1) {
-      const rowY = 382 + team * 44;
-      text(context, TEAMS[team].name.toUpperCase(), columns[0], rowY, 17, TEAMS[team].trim, 'center', 800);
-      text(context, shotCount(world, team), columns[1], rowY, 20, '#ffffff', 'center', 800);
-      text(context, xgValue(world, team).toFixed(2), columns[2], rowY, 20, COLOURS.gold, 'center', 800);
-      text(context, `${world.possession[team]}%`, columns[3], rowY, 20, COLOURS.cyan, 'center', 800);
+      const rowY = 344 + team * 34;
+      text(context, TEAMS[team].name.toUpperCase(), columns[0], rowY, 14, TEAMS[team].trim, 'center', 800);
+      text(context, shotCount(world, team), columns[1], rowY, 17, '#ffffff', 'center', 800);
+      text(context, xgValue(world, team).toFixed(2), columns[2], rowY, 17, COLOURS.gold, 'center', 800);
+      text(context, `${world.possession[team]}%`, columns[3], rowY, 17, COLOURS.cyan, 'center', 800);
     }
-    text(context, `${CUP.name} · ${CUP.stage}`, PITCH.centreX, 490, 13, COLOURS.muted, 'center', 700);
+    text(context, `${CUP.name} · ${CUP.stage}`, PITCH.centreX, 412, 11, COLOURS.muted, 'center', 700);
   }
 
   function drawPenaltyOverlay(world) {

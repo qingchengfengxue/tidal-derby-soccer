@@ -8,8 +8,8 @@ const BANNER_WORDS = ['HARBOR CUP', 'TIDAL DERBY', 'COB', 'EMB'];
 function buildSupporters(random) {
   const supporters = [];
   const bands = [
-    { firstY: 6, rows: 6, step: 15 },
-    { firstY: 676, rows: 4, step: 13 },
+    { firstY: 8, rows: 7, step: 12 },
+    { firstY: 636, rows: 3, step: 13 },
   ];
 
   for (const band of bands) {
@@ -25,7 +25,7 @@ function buildSupporters(random) {
           team,
           colour: shades[Math.floor(random() * shades.length)],
           phase: random() * Math.PI * 2,
-          size: 2.6 + random() * 2.1,
+          size: 3.4 + random() * 2.2,
           flag: random() < 0.16 ? FLAG_COLORS[Math.floor(random() * FLAG_COLORS.length)] : null,
         });
       }
@@ -89,33 +89,50 @@ export function createCrowd(random) {
   }
 
   function drawTerraces(context, time) {
-    const topGradient = context.createLinearGradient(0, 0, 0, 116);
+    const topGradient = context.createLinearGradient(0, 0, 0, 112);
     topGradient.addColorStop(0, '#0a1728');
-    topGradient.addColorStop(1, '#162c4d');
+    topGradient.addColorStop(1, '#1b3a63');
     context.fillStyle = topGradient;
-    context.fillRect(0, 0, VIEW.width, 116);
+    context.fillRect(0, 0, VIEW.width, 112);
 
-    const bottomGradient = context.createLinearGradient(0, 668, 0, VIEW.height);
-    bottomGradient.addColorStop(0, '#172d4e');
-    bottomGradient.addColorStop(1, '#081422');
+    const bottomGradient = context.createLinearGradient(0, 628, 0, 672);
+    bottomGradient.addColorStop(0, '#1b3a63');
+    bottomGradient.addColorStop(1, '#0a1728');
     context.fillStyle = bottomGradient;
-    context.fillRect(0, 668, VIEW.width, VIEW.height - 668);
+    context.fillRect(0, 628, VIEW.width, 44);
 
-    context.fillStyle = 'rgba(255,255,255,0.055)';
-    for (let y = 18; y < 94; y += 15) context.fillRect(0, y, VIEW.width, 2);
-    for (let y = 680; y < 720; y += 13) context.fillRect(0, y, VIEW.width, 2);
+    context.fillStyle = 'rgba(255,255,255,0.065)';
+    for (let y = 18; y < 92; y += 12) context.fillRect(0, y, VIEW.width, 2);
+    for (let y = 638; y < 664; y += 12) context.fillRect(0, y, VIEW.width, 2);
 
-    context.fillStyle = 'rgba(0,0,0,0.18)';
-    context.fillRect(VIEW.width / 2 - 4, 0, 8, 116);
-    context.fillRect(VIEW.width / 2 - 4, 668, 8, 52);
+    context.fillStyle = 'rgba(0,0,0,0.20)';
+    context.fillRect(VIEW.width / 2 - 4, 0, 8, 112);
+    context.fillRect(VIEW.width / 2 - 4, 628, 8, 44);
 
-    // Larger colour blocks in the stands, plus the Harbour Cup advertising band.
+    // Wider team-colour sections make the stands read as a crowd at thumbnail size.
     for (let i = 0; i < 22; i += 1) {
-      context.fillStyle = i % 2 === 0 ? 'rgba(47,123,255,0.32)' : 'rgba(255,106,43,0.30)';
-      context.fillRect(i * 60, 0, 58, 8);
+      context.fillStyle = i % 2 === 0 ? 'rgba(47,123,255,0.30)' : 'rgba(255,106,43,0.28)';
+      context.fillRect(i * 60, 0, 58, 10);
+      context.fillRect(i * 60, 628, 58, 10);
     }
-    drawBannerStrip(context, 96);
-    drawBannerStrip(context, 700);
+
+    if (cheer > 0.02) {
+      const surge = Math.sin(time * 8) * 6;
+      const leftWash = context.createLinearGradient(0, 0, VIEW.width * 0.55, 0);
+      leftWash.addColorStop(0, `rgba(79,134,255,${(cheer * 0.26).toFixed(3)})`);
+      leftWash.addColorStop(1, 'rgba(79,134,255,0)');
+      const rightWash = context.createLinearGradient(VIEW.width, 0, VIEW.width * 0.45, 0);
+      rightWash.addColorStop(0, `rgba(255,138,76,${(cheer * 0.26).toFixed(3)})`);
+      rightWash.addColorStop(1, 'rgba(255,138,76,0)');
+      context.fillStyle = leftWash;
+      context.fillRect(0, 0, VIEW.width * 0.55, 112 + surge);
+      context.fillRect(0, 628 - surge, VIEW.width * 0.55, 44 + surge);
+      context.fillStyle = rightWash;
+      context.fillRect(VIEW.width * 0.45, 0, VIEW.width * 0.55, 112 + surge);
+      context.fillRect(VIEW.width * 0.45, 628 - surge, VIEW.width * 0.55, 44 + surge);
+    }
+
+    drawBannerStrip(context, 94);
   }
 
   function draw(context, time, crowdPhase = 0) {
@@ -123,31 +140,35 @@ export function createCrowd(random) {
 
     for (const supporter of supporters) {
       const wave = Math.sin(time * 4.2 + supporter.phase + crowdPhase + supporter.team * 0.5);
-      const lift = cheer * 13 + wave * (2 + cheer * 7);
+      const lift = cheer * 16 + wave * (2.5 + cheer * 9);
+      const radius = supporter.size * (1 + cheer * 0.18);
       context.fillStyle = supporter.colour;
       context.beginPath();
-      context.arc(supporter.x, supporter.y - lift, supporter.size, 0, Math.PI * 2);
+      context.arc(supporter.x, supporter.y - lift, radius, 0, Math.PI * 2);
       context.fill();
 
       if (supporter.flag) {
-        context.strokeStyle = 'rgba(230,240,255,0.55)';
-        context.lineWidth = 1;
-        drawLine(context, supporter.x, supporter.y - lift - 2, supporter.x, supporter.y - lift - 13);
+        context.strokeStyle = 'rgba(230,240,255,0.62)';
+        context.lineWidth = 1.2;
+        drawLine(context, supporter.x, supporter.y - lift - 2, supporter.x, supporter.y - lift - 16);
         context.fillStyle = supporter.flag;
-        context.fillRect(supporter.x, supporter.y - lift - 13, 7, 5);
+        context.fillRect(supporter.x, supporter.y - lift - 16, 8, 6);
       }
 
-      if (cheer > 0.12 && wave > 0.55) {
+      if (cheer > 0.1 && wave > 0.35) {
         context.strokeStyle = supporter.colour;
-        context.lineWidth = 1.6;
+        context.lineWidth = 2;
         context.beginPath();
-        context.moveTo(supporter.x - 3, supporter.y - lift - 2);
-        context.lineTo(supporter.x - 5, supporter.y - lift - 8);
-        context.moveTo(supporter.x + 3, supporter.y - lift - 2);
-        context.lineTo(supporter.x + 5, supporter.y - lift - 8);
+        context.moveTo(supporter.x - 4, supporter.y - lift - 2);
+        context.lineTo(supporter.x - 6, supporter.y - lift - 10);
+        context.moveTo(supporter.x + 4, supporter.y - lift - 2);
+        context.lineTo(supporter.x + 6, supporter.y - lift - 10);
         context.stroke();
       }
     }
+
+    // Painted after the supporters so the advertising copy stays legible.
+    drawBannerStrip(context, 655);
 
     for (const piece of confetti) {
       context.save();

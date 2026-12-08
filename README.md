@@ -2,7 +2,7 @@
 [![rank](https://make.fun/badge/best-soccer-game-20261207-1600/qingchengfengxue/tidal-derby-soccer/rank.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
 [![reward](https://make.fun/badge/best-soccer-game-20261207-1600/qingchengfengxue/tidal-derby-soccer/reward.svg)](https://make.fun/bounty/best-soccer-game-20261207-1600?utm_source=github&utm_medium=readme&utm_campaign=best-soccer-game-20261207-1600)
 
-# Tidal Derby v4
+# Tidal Derby v5
 
 An original hand-coded 2D five-a-side football game for the browser. Cobalt Harbour face Ember Athletic for the **HARBOR CUP**: a bigger, brighter pitch, dense terraces, a data-rich HUD, three tactical shapes, weather, live expected-goals, penalty shootouts, goal replays, commentary and full-time statistics. The deterministic seed keeps every match reproducible.
 
@@ -14,7 +14,7 @@ node serve.ts
 
 Then open the local address printed by the server. Four camera-ready moments are available through `?shot=kickoff|build|strike|final`.
 
-## v4 features
+## v5 features
 
 - **HARBOR CUP · 5-a-side · 2 halves · 3 formations · penalties · replays · clear/rain · live xG**
 - `T` cycles 2-1-1 / 1-2-1 / 2-0-2 formations and changes AI support positions.
@@ -43,8 +43,8 @@ Then open the local address printed by the server. Four camera-ready moments are
 All four are 1280×720 captures of the game's own Canvas rendering:
 
 ```text
-screenshots/1-title.jpg   title feature card + lineups (?shot=kickoff)
+screenshots/1-kickoff.jpg live 12:00 match panorama, 1-0, full pitch (?shot=kickoff)
 screenshots/2-pass.jpg    pass build-up, 1-1, formation 1-2-1 (?shot=build)
-screenshots/3-shot.jpg    rain, yellow shot arc and xG tag, 2-1 (?shot=strike)
-screenshots/4-final.jpg   FULL TIME 3-2, champions and stats (?shot=final)
+screenshots/3-shot.jpg    rain, yellow shot arc, xG tag and crowd reaction (?shot=strike)
+screenshots/4-final.jpg   compact FULL TIME 3-2 card with pitch and crowd visible (?shot=final)
 ```

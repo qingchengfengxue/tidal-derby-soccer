@@ -35,7 +35,9 @@ let shotFrames = 0;
 
 if (shotName) {
   shotStage.stageShot(shotName);
-  screen = shotName === 'kickoff' ? SCREEN_TITLE : SCREEN_PLAY;
+  // Every staged still is a live match view. The cover must show the game itself,
+  // never a title card covering the pitch.
+  screen = SCREEN_PLAY;
 }
 
 function reactToEvents(mask) {
@@ -54,7 +56,7 @@ function reactToEvents(mask) {
 function updateStatus() {
   if (!status) return;
   const seconds = Math.floor(world.clock);
-  status.textContent = `Tidal Derby v4: Cobalt Harbour ${world.score[0]}, Ember Athletic ${world.score[1]}, `
+  status.textContent = `Tidal Derby v5: Cobalt Harbour ${world.score[0]}, Ember Athletic ${world.score[1]}, `
     + `half ${world.half}, ${seconds} seconds, ${screen}, ${world.formationName}, ${world.weatherName}, `
     + `xG ${world.xg[0].toFixed(2)}-${world.xg[1].toFixed(2)}`;
 }

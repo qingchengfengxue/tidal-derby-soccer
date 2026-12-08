@@ -12,7 +12,8 @@ export function createShotStage(world, crowd) {
     player.vy = 0;
     player.fx = player.team === 0 ? 1 : -1;
     player.fy = 0;
-    player.stamina = Math.max(0.7, player.stamina);
+    // Deterministic, readable stamina spread for staged stills only.
+    player.stamina = 0.68 + ((player.index * 7) % 9) * 0.035;
     player.cooldown = 0;
   }
 
@@ -111,19 +112,42 @@ export function createShotStage(world, crowd) {
     setFeatureState({
       formation: '2-1-1',
       weather: 'clear',
-      score: [0, 0],
+      score: [1, 0],
       half: 1,
-      clock: 0,
-      phase: 'kickoff',
-      xg: [0, 0],
-      possession: [50, 50],
-      kind: 'kickoff',
-      ticker: 'HARBOR CUP is underway at Tidal Park · 5-a-side · 2 halves · live xG',
+      clock: 28,
+      phase: 'play',
+      xg: [0.48, 0.31],
+      possession: [54, 46],
+      kind: 'pass',
+      ticker: 'LIVE at Tidal Park · Cobalt Harbour lead 1-0 · 5-a-side · live xG',
     });
     lineUpEveryone();
-    world.kickoffTimer = 1e6;
-    setBall({ x: PITCH.centreX, y: PITCH.centreY, owner: world.players[3].index });
-    seedShotCounts(0, 0);
+
+    // A mid-motion 2-1-1 shape: both teams occupy both halves, no cluster at centre.
+    placeAt(world.players[0], 126, 392);
+    placeAt(world.players[1], 358, 250);
+    placeAt(world.players[2], 358, 534);
+    placeAt(world.players[3], 812, 348);
+    placeAt(world.players[4], 1020, 430);
+    placeAt(world.players[5], 1154, 392);
+    placeAt(world.players[6], 922, 534);
+    placeAt(world.players[7], 922, 250);
+    placeAt(world.players[8], 690, 438);
+    placeAt(world.players[9], 490, 330);
+
+    world.kickoffTimer = 0;
+    setBall({
+      x: 846,
+      y: 332,
+      vx: 420,
+      vy: -90,
+      spin: 0.7,
+      kickLock: 0.1,
+      lastKicker: 3,
+    });
+    seedTrail(812, 348, 846, 332, 7);
+    seedShotCounts(3, 2);
+    world.players[3].stamina = 0.87;
   }
 
   function stageBuild() {
@@ -216,6 +240,8 @@ export function createShotStage(world, crowd) {
       t: world.clock,
       half: world.half,
     });
+    // The shot frame must show the terraces reacting, not only a ball in flight.
+    if (crowd && typeof crowd.celebrate === 'function') crowd.celebrate(true);
   }
 
   function stageFinal() {
