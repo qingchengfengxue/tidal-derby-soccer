@@ -1,4 +1,8 @@
 import { FORMATION, PITCH, RULES } from './config.js';
+import {
+  FORMATIONS, FORMATION_ORDER, WEATHER, WEATHER_ORDER,
+  createCommentary, createPenaltyShootout, createReplayBuffer, estimateXG, getFormation, getWeather,
+} from './features.js';
 
 // Bit flags emitted by the simulation and consumed by main.js.
 export const EVENT_GOAL = 1;
@@ -9,11 +13,16 @@ export const EVENT_TACKLE = 16;
 export const EVENT_HALF = 32;
 export const EVENT_FULL = 64;
 export const EVENT_KICKOFF = 128;
+export const EVENT_PENALTY = 256;
+export const EVENT_FORMATION = 512;
+export const EVENT_WEATHER = 1024;
+export const EVENT_REPLAY = 2048;
 
 const ATTACK_DIRECTION = [1, -1];
 const GRAVITY = 460;
-const KEEPER_REACH = 34;
-const TRAIL_LENGTH = 16;
+const KEEPER_REACH = 36;
+const TRAIL_LENGTH = 18;
+const REPLAY_FRAMES = 120;
 
 function clamp(value, low, high) {
   return value < low ? low : value > high ? high : value;
@@ -23,8 +32,8 @@ function distanceBetween(ax, ay, bx, by) {
   return Math.hypot(ax - bx, ay - by);
 }
 
-function homePositionFor(team, slot) {
-  const place = FORMATION[slot];
+function homePositionFor(team, slot, shapeName) {
+  const place = getFormation(shapeName)[slot] || FORMATION[slot];
   return {
     x: team === 0
       ? PITCH.left + place.x * PITCH.width
@@ -42,17 +51,21 @@ function ownGoalX(team) {
 }
 
 export function createWorld(random) {
+  let formationName = '2-1-1';
+  let weatherName = 'clear';
   const players = [];
 
   for (let team = 0; team < 2; team += 1) {
-    for (let slot = 0; slot < FORMATION.length; slot += 1) {
-      const home = homePositionFor(team, slot);
+    for (let slot = 0; slot < FORMATIONS[formationName].length; slot += 1) {
+      const place = FORMATIONS[formationName][slot];
+      const home = homePositionFor(team, slot, formationName);
       players.push({
         index: players.length,
         team,
         slot,
-        role: FORMATION[slot].role,
-        number: FORMATION[slot].number,
+        role: place.role,
+        number: place.number,
+        short: place.short,
         x: home.x,
         y: home.y,
         hx: home.x,
@@ -81,6 +94,10 @@ export function createWorld(random) {
     lastKicker: -1,
   };
 
+  const commentary = createCommentary(random);
+  const penalty = createPenaltyShootout(random);
+  const replay = createReplayBuffer(REPLAY_FRAMES);
+
   const world = {
     players,
     ball,
@@ -90,6 +107,7 @@ export function createWorld(random) {
     phase: 'kickoff',
     events: 0,
     shots: [],
+    shotArcs: [],
     passes: [],
     tackles: [],
     saves: [],
@@ -99,6 +117,26 @@ export function createWorld(random) {
     kickoffTimer: 0,
     goalTimer: 0,
     lastGoal: null,
+    champion: null,
+    formationName,
+    weatherName,
+    xg: [0, 0],
+    possessionTicks: [0, 0],
+    ticker: [],
+    tickerText: '',
+    commentary,
+    penalty,
+    replay,
+    get formation() { return FORMATIONS[world.formationName]; },
+    get weather() { return getWeather(world.weatherName); },
+    get possession() {
+      const total = world.possessionTicks[0] + world.possessionTicks[1];
+      if (!total) return [50, 50];
+      return [
+        Math.round((world.possessionTicks[0] / total) * 100),
+        Math.round((world.possessionTicks[1] / total) * 100),
+      ];
+    },
     step,
     giveBall,
     passFrom,
@@ -106,16 +144,74 @@ export function createWorld(random) {
     placeKickoff,
     selectNearest,
     cycleHuman,
+    setFormation,
+    cycleFormation,
+    setWeather,
+    cycleWeather,
+    startReplay,
+    stepReplay,
+    takePenalty,
     consumeEvents,
   };
 
   placeKickoff(0);
+  commentary.say('kickoff', world);
+  replay.push(world);
   return world;
 
   function consumeEvents() {
     const mask = world.events;
     world.events = 0;
     return mask;
+  }
+
+  function setFormation(name) {
+    if (!FORMATIONS[name] || name === world.formationName) return false;
+    world.formationName = name;
+    formationName = name;
+    for (const player of players) {
+      const place = FORMATIONS[name][player.slot];
+      if (!place) continue;
+      const home = homePositionFor(player.team, player.slot, name);
+      player.role = place.role;
+      player.number = place.number;
+      player.short = place.short;
+      player.hx = home.x;
+      player.hy = home.y;
+      player.x = home.x;
+      player.y = home.y;
+      player.vx = 0;
+      player.vy = 0;
+      player.fx = ATTACK_DIRECTION[player.team];
+      player.fy = 0;
+    }
+    if (ball.owner !== null) attachBallToOwner();
+    world.events |= EVENT_FORMATION;
+    commentary.say('formation', world, {
+      team: 0,
+      value: name,
+    });
+    replay.push(world);
+    return true;
+  }
+
+  function cycleFormation() {
+    const index = FORMATION_ORDER.indexOf(world.formationName);
+    return setFormation(FORMATION_ORDER[(index + 1) % FORMATION_ORDER.length]);
+  }
+
+  function setWeather(name) {
+    if (!WEATHER[name] || name === world.weatherName) return false;
+    world.weatherName = name;
+    weatherName = name;
+    world.events |= EVENT_WEATHER;
+    commentary.say('weather', world, { value: getWeather(name).label });
+    return true;
+  }
+
+  function cycleWeather() {
+    const index = WEATHER_ORDER.indexOf(world.weatherName);
+    return setWeather(WEATHER_ORDER[(index + 1) % WEATHER_ORDER.length]);
   }
 
   function giveBall(player) {
@@ -160,9 +256,11 @@ export function createWorld(random) {
 
   function placeKickoff(team) {
     for (const player of players) {
-      const home = homePositionFor(player.team, player.slot);
+      const home = homePositionFor(player.team, player.slot, world.formationName);
       player.x = home.x;
       player.y = home.y;
+      player.hx = home.x;
+      player.hy = home.y;
       player.vx = 0;
       player.vy = 0;
       player.fx = ATTACK_DIRECTION[player.team];
@@ -171,7 +269,8 @@ export function createWorld(random) {
       player.cooldown = 0;
     }
 
-    const taker = players.find((player) => player.team === team && player.role === 'mf');
+    const taker = players.find((player) => player.team === team && player.role === 'mf')
+      || players.find((player) => player.team === team && player.role === 'fw');
     if (taker) {
       taker.x = PITCH.centreX - ATTACK_DIRECTION[team] * 16;
       taker.y = PITCH.centreY;
@@ -220,8 +319,8 @@ export function createWorld(random) {
     ball.x = player.x + nx * 14;
     ball.y = player.y + ny * 14;
     ball.z = 0;
-    ball.vx = nx * RULES.passSpeed;
-    ball.vy = ny * RULES.passSpeed;
+    ball.vx = nx * RULES.passSpeed * getWeather(world.weatherName).speed;
+    ball.vy = ny * RULES.passSpeed * getWeather(world.weatherName).speed;
     ball.vz = 0;
     ball.spin += 0.8;
     ball.kickLock = 0.12;
@@ -237,17 +336,22 @@ export function createWorld(random) {
       to: target.index,
       x: ball.x,
       y: ball.y,
+      tx: target.x,
+      ty: target.y,
       t: world.clock,
       half: world.half,
     });
+    if (world.passes.length > 12) world.passes.shift();
+    commentary.say('pass', world, { team: player.team });
     return true;
   }
 
   function shootFrom(player) {
     if (!player || ball.owner !== player.index) return false;
     const goalX = attackingGoalX(player.team);
+    const weather = getWeather(world.weatherName);
     const aimY = clamp(
-      PITCH.centreY + (random() - 0.5) * 76,
+      PITCH.centreY + (random() - 0.5) * 88,
       PITCH.goalTop + 10,
       PITCH.goalBottom - 10,
     );
@@ -261,8 +365,8 @@ export function createWorld(random) {
     ball.x = player.x + nx * 15;
     ball.y = player.y + ny * 15;
     ball.z = 4;
-    ball.vx = nx * RULES.shotSpeed;
-    ball.vy = ny * RULES.shotSpeed;
+    ball.vx = nx * RULES.shotSpeed * weather.shotPower;
+    ball.vy = ny * RULES.shotSpeed * weather.shotPower;
     ball.vz = 150 + random() * 110;
     ball.spin += 2.4;
     ball.kickLock = 0.16;
@@ -270,19 +374,37 @@ export function createWorld(random) {
     player.fx = nx;
     player.fy = ny;
 
-    world.events |= EVENT_SHOT;
-    world.shots.push({
+    const shot = {
       team: player.team,
       by: player.index,
       x: ball.x,
       y: ball.y,
+      aimX: goalX,
+      aimY,
+      t: world.clock,
+      half: world.half,
+    };
+    shot.xg = estimateXG(shot, world);
+    world.xg[player.team] = Math.round((world.xg[player.team] + shot.xg) * 100) / 100;
+    world.shots.push(shot);
+    world.shotArcs.push({
+      team: player.team,
+      x: player.x,
+      y: player.y,
+      tx: goalX,
+      ty: aimY,
+      xg: shot.xg,
       t: world.clock,
       half: world.half,
     });
+    if (world.shotArcs.length > 6) world.shotArcs.shift();
+    world.events |= EVENT_SHOT;
+    commentary.say('shot', world, { team: player.team, xg: shot.xg });
     return true;
   }
 
   function integrateLooseBall(dt) {
+    const weather = getWeather(world.weatherName);
     ball.x += ball.vx * dt;
     ball.y += ball.vy * dt;
     ball.z += ball.vz * dt;
@@ -293,7 +415,7 @@ export function createWorld(random) {
       ball.vz = ball.vz < -40 ? -ball.vz * 0.34 : 0;
     }
 
-    const drag = Math.exp(-RULES.friction * dt);
+    const drag = Math.exp(-RULES.friction * weather.ballDrag * dt);
     ball.vx *= drag;
     ball.vy *= drag;
     ball.spin += Math.hypot(ball.vx, ball.vy) * dt * 0.012;
@@ -314,7 +436,7 @@ export function createWorld(random) {
   function resolveKeeperSaves() {
     if (ball.owner !== null) return;
     for (let team = 0; team < 2; team += 1) {
-      const keeper = players[team * FORMATION.length];
+      const keeper = players[team * FORMATIONS[formationName].length];
       const travellingHome = team === 0 ? ball.vx < -12 : ball.vx > 12;
       if (!travellingHome) continue;
       const nearMouth = ball.y > PITCH.goalTop - 22 && ball.y < PITCH.goalBottom + 22;
@@ -324,6 +446,7 @@ export function createWorld(random) {
       giveBall(keeper);
       world.events |= EVENT_SAVE;
       world.saves.push({ team, x: ball.x, y: ball.y, t: world.clock, half: world.half });
+      commentary.say('save', world, { team });
       return;
     }
   }
@@ -351,6 +474,7 @@ export function createWorld(random) {
           y: carrier.y,
           t: world.clock,
         });
+        commentary.say('tackle', world, { team: challenger.team });
         return;
       }
     }
@@ -368,7 +492,8 @@ export function createWorld(random) {
     const moving = magnitude > 0.01;
     const speed = RULES.playerSpeed
       * (sprint ? RULES.sprintFactor : 1)
-      * (0.72 + 0.28 * player.stamina);
+      * (0.72 + 0.28 * player.stamina)
+      * getWeather(world.weatherName).speed;
 
     player.x = clamp(player.x + dx * speed * dt, PITCH.left + 8, PITCH.right - 8);
     player.y = clamp(player.y + dy * speed * dt, PITCH.top + 8, PITCH.bottom - 8);
@@ -418,6 +543,7 @@ export function createWorld(random) {
     const defensiveX = ownGoalX(player.team);
     const carrier = ball.owner !== null ? players[ball.owner] : null;
     const weHaveBall = carrier && carrier.team === player.team;
+    const shape = FORMATIONS[world.formationName];
 
     if (player.role === 'gk') {
       const guardY = clamp(ball.y, PITCH.goalTop + 14, PITCH.goalBottom - 14);
@@ -433,14 +559,18 @@ export function createWorld(random) {
         const mate = findForwardMate(player);
         if (mate) passFrom(player, mate);
       }
-      const runY = clamp(PITCH.centreY + (player.slot - 2) * 46, PITCH.top + 40, PITCH.bottom - 40);
+      const runY = clamp(
+        PITCH.top + shape[player.slot].y * PITCH.height,
+        PITCH.top + 40,
+        PITCH.bottom - 40,
+      );
       return seekTowards(player, goalX - direction * 46, runY);
     }
 
     if (weHaveBall) {
       const ahead = player.role === 'fw' ? 132 : 72;
       const supportX = clamp(carrier.x + direction * ahead, PITCH.left + 24, PITCH.right - 24);
-      const supportY = clamp(carrier.y + (player.slot - 2) * 52, PITCH.top + 30, PITCH.bottom - 30);
+      const supportY = clamp(shape[player.slot].y * PITCH.height + PITCH.top, PITCH.top + 30, PITCH.bottom - 30);
       return seekTowards(player, supportX, supportY);
     }
 
@@ -456,13 +586,14 @@ export function createWorld(random) {
       return seekTowards(player, targetX, targetY);
     }
 
+    const homeY = PITCH.top + shape[player.slot].y * PITCH.height;
     const coverX = clamp(
       defensiveX + (ball.x - defensiveX) * 0.42 + direction * (player.slot - 2) * 24,
       PITCH.left + 24,
       PITCH.right - 24,
     );
     const coverY = clamp(
-      (carrier ? carrier.y : ball.y) * 0.55 + player.hy * 0.45 + (player.slot - 2) * 16,
+      (carrier ? carrier.y : ball.y) * 0.55 + homeY * 0.45 + (player.slot - 2) * 16,
       PITCH.top + 24,
       PITCH.bottom - 24,
     );
@@ -482,17 +613,21 @@ export function createWorld(random) {
   function scoreGoal(team) {
     world.score[team] += 1;
     world.events |= EVENT_GOAL;
+    const lastShot = [...world.shots].reverse().find((shot) => shot.team === team);
     world.lastGoal = {
       team,
       by: ball.lastKicker,
       t: world.clock,
       half: world.half,
+      xg: lastShot ? lastShot.xg : 0,
     };
     world.phase = 'goal';
     world.goalTimer = 2.4;
     ball.vx = 0;
     ball.vy = 0;
     ball.vz = 0;
+    replay.captureGoal();
+    commentary.say('goal', world, { team, xg: world.lastGoal.xg });
   }
 
   function detectGoalOrOutOfPlay() {
@@ -529,10 +664,20 @@ export function createWorld(random) {
       world.phase = 'half';
       world.goalTimer = 2.2;
       world.events |= EVENT_HALF;
+      commentary.say('half', world);
+      return;
+    }
+    world.clock = RULES.halfSeconds;
+    world.events |= EVENT_FULL;
+    commentary.say('full', world);
+    if (world.score[0] === world.score[1]) {
+      world.phase = 'penalties';
+      penalty.begin();
+      world.events |= EVENT_PENALTY;
+      commentary.say('penalty', world, { value: 'level — shootout begins' });
     } else {
-      world.clock = RULES.halfSeconds;
       world.phase = 'full';
-      world.events |= EVENT_FULL;
+      world.champion = world.score[0] > world.score[1] ? 0 : 1;
     }
   }
 
@@ -552,8 +697,35 @@ export function createWorld(random) {
     placeKickoff(restartingTeam);
   }
 
+  function stepReplay(dt) {
+    replay.advance(dt);
+  }
+
+  function startReplay() {
+    const started = replay.start();
+    if (started) {
+      world.events |= EVENT_REPLAY;
+      commentary.say('replay', world);
+    }
+    return started;
+  }
+
+  function takePenalty(aim = null) {
+    if (!penalty.state.active) return penalty.state;
+    const before = penalty.state.winner;
+    penalty.take(aim);
+    world.events |= EVENT_PENALTY;
+    commentary.say('penalty', world, { value: penalty.state.message });
+    if (before === null && penalty.state.winner !== null) {
+      world.champion = penalty.state.winner;
+      world.phase = 'full';
+      world.events |= EVENT_FULL;
+    }
+    return penalty.state;
+  }
+
   function step(dt, actions = {}) {
-    if (world.phase === 'full') return;
+    if (world.phase === 'full' || world.phase === 'penalties') return;
 
     if (world.phase !== 'play') {
       advanceIntermission(dt);
@@ -573,6 +745,7 @@ export function createWorld(random) {
 
     if (ball.owner !== null) {
       attachBallToOwner();
+      world.possessionTicks[players[ball.owner].team] += 1;
       world.ballTrail.push({ x: ball.x, y: ball.y, z: ball.z });
       if (world.ballTrail.length > TRAIL_LENGTH) world.ballTrail.shift();
     } else {
@@ -584,5 +757,6 @@ export function createWorld(random) {
     resolveTackles(dt);
     detectGoalOrOutOfPlay();
     updateMatchClock(dt);
+    replay.push(world);
   }
 }

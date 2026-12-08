@@ -1,7 +1,10 @@
-import { FORMATION, PITCH, RULES } from './config.js';
+import { PITCH, RULES } from './config.js';
+import { getFormation } from './features.js';
 
 // Arranges believable match stills by placing entities directly, never by simulating.
-export function createShotStage(world) {
+// v4 stages also seed the feature state that the HUD reads (formation, weather,
+// xG, possession, ticker, shot arcs and the full-time statistics).
+export function createShotStage(world, crowd) {
   function placeAt(player, x, y) {
     player.x = x;
     player.y = y;
@@ -14,8 +17,9 @@ export function createShotStage(world) {
   }
 
   function lineUpEveryone() {
+    const shape = getFormation(world.formationName);
     for (const player of world.players) {
-      const slot = FORMATION[player.slot];
+      const slot = shape[player.slot] || shape[0];
       placeAt(
         player,
         player.team === 0
@@ -42,7 +46,7 @@ export function createShotStage(world) {
     world.ballTrail.length = 0;
   }
 
-  function seedTrail(fromX, fromY, toX, toY, samples = 9) {
+  function seedTrail(fromX, fromY, toX, toY, samples = 10) {
     for (let i = 0; i < samples; i += 1) {
       const ratio = i / samples;
       world.ballTrail.push({
@@ -56,61 +60,131 @@ export function createShotStage(world) {
   function seedShotCounts(cobalt, ember) {
     world.shots.length = 0;
     for (let i = 0; i < cobalt; i += 1) {
-      world.shots.push({ team: 0, by: 4, x: 960, y: 392, t: i * 7 + 3, half: i > 6 ? 2 : 1 });
+      world.shots.push({
+        team: 0,
+        by: 4,
+        x: 1060,
+        y: 392,
+        t: i * 7 + 3,
+        half: i > 6 ? 2 : 1,
+        xg: 0.12 + (i % 5) * 0.07,
+      });
     }
     for (let i = 0; i < ember; i += 1) {
-      world.shots.push({ team: 1, by: 9, x: 320, y: 392, t: i * 8 + 5, half: i > 5 ? 2 : 1 });
+      world.shots.push({
+        team: 1,
+        by: 9,
+        x: 220,
+        y: 392,
+        t: i * 8 + 5,
+        half: i > 5 ? 2 : 1,
+        xg: 0.10 + (i % 4) * 0.06,
+      });
     }
   }
 
+  function setFeatureState(options) {
+    world.formationName = options.formation || '2-1-1';
+    world.weatherName = options.weather || 'clear';
+    world.score[0] = options.score[0];
+    world.score[1] = options.score[1];
+    world.half = options.half;
+    world.clock = options.clock;
+    world.phase = options.phase;
+    world.xg[0] = options.xg[0];
+    world.xg[1] = options.xg[1];
+    world.possessionTicks[0] = options.possession[0];
+    world.possessionTicks[1] = options.possession[1];
+    world.ticker.length = 0;
+    world.ticker.unshift({ kind: options.kind || 'pass', text: options.ticker, t: world.clock, half: world.half });
+    world.tickerText = options.ticker;
+    world.shotArcs.length = 0;
+    world.passes.length = 0;
+    world.lastGoal = null;
+    world.champion = options.champion ?? null;
+    world.penalty.state.active = false;
+    world.penalty.state.winner = null;
+    world.replay.stop();
+  }
+
   function stageKickoff() {
+    setFeatureState({
+      formation: '2-1-1',
+      weather: 'clear',
+      score: [0, 0],
+      half: 1,
+      clock: 0,
+      phase: 'kickoff',
+      xg: [0, 0],
+      possession: [50, 50],
+      kind: 'kickoff',
+      ticker: 'HARBOR CUP is underway at Tidal Park · 5-a-side · 2 halves · live xG',
+    });
     lineUpEveryone();
-    world.score[0] = 0;
-    world.score[1] = 0;
-    world.half = 1;
-    world.clock = 0;
-    world.phase = 'kickoff';
     world.kickoffTimer = 1e6;
     setBall({ x: PITCH.centreX, y: PITCH.centreY, owner: world.players[3].index });
     seedShotCounts(0, 0);
   }
 
   function stageBuild() {
+    setFeatureState({
+      formation: '1-2-1',
+      weather: 'clear',
+      score: [1, 1],
+      half: 1,
+      clock: 31,
+      phase: 'play',
+      xg: [0.62, 0.48],
+      possession: [56, 44],
+      kind: 'pass',
+      ticker: 'Cobalt Harbour keep the ball moving · pass target highlighted · formation 1-2-1',
+    });
     lineUpEveryone();
-    world.score[0] = 1;
-    world.score[1] = 1;
-    world.half = 1;
-    world.clock = 31;
-    world.phase = 'play';
 
-    placeAt(world.players[3], 596, 392);
-    placeAt(world.players[4], 772, 300);
-    placeAt(world.players[8], 706, 442);
-    placeAt(world.players[6], 830, 388);
-    setBall({ x: 652, y: 372, vx: 520, vy: -150, spin: 0.9, kickLock: 0.1, lastKicker: 3 });
-    seedTrail(596, 392, 652, 372);
+    placeAt(world.players[3], 548, 392);
+    placeAt(world.players[4], 790, 298);
+    placeAt(world.players[8], 706, 446);
+    placeAt(world.players[6], 836, 382);
+    setBall({ x: 636, y: 362, vx: 540, vy: -150, spin: 0.9, kickLock: 0.12, lastKicker: 3 });
+    seedTrail(548, 392, 636, 362);
 
     seedShotCounts(4, 3);
-    world.passes.length = 0;
-    world.passes.push({ team: 0, from: 3, to: 4, x: 652, y: 372, t: world.clock, half: 1 });
+    world.passes.push({
+      team: 0,
+      from: 3,
+      to: 4,
+      x: 636,
+      y: 362,
+      tx: 790,
+      ty: 298,
+      t: world.clock,
+      half: world.half,
+    });
   }
 
   function stageStrike() {
+    setFeatureState({
+      formation: '2-0-2',
+      weather: 'rain',
+      score: [2, 1],
+      half: 2,
+      clock: 68,
+      phase: 'play',
+      xg: [1.41, 0.92],
+      possession: [58, 42],
+      kind: 'shot',
+      ticker: 'Cobalt Harbour SHOOT! xG 0.42 from the edge of the box · rain slows the ball',
+    });
     lineUpEveryone();
-    world.score[0] = 2;
-    world.score[1] = 1;
-    world.half = 2;
-    world.clock = 68;
-    world.phase = 'play';
 
-    placeAt(world.players[4], 988, 430);
-    placeAt(world.players[3], 862, 322);
-    placeAt(world.players[6], 930, 474);
-    placeAt(world.players[5], 1212, 392);
+    placeAt(world.players[4], 950, 430);
+    placeAt(world.players[3], 836, 318);
+    placeAt(world.players[6], 906, 486);
+    placeAt(world.players[5], 1222, 392);
     setBall({
-      x: 1012,
-      y: 418,
-      z: 22,
+      x: 1040,
+      y: 402,
+      z: 24,
       vx: 630,
       vy: -70,
       vz: 190,
@@ -118,24 +192,53 @@ export function createShotStage(world) {
       kickLock: 0.14,
       lastKicker: 4,
     });
-    seedTrail(956, 438, 1012, 418);
+    seedTrail(950, 430, 1040, 402);
 
     seedShotCounts(8, 7);
-    world.shots.push({ team: 0, by: 4, x: 1012, y: 418, t: world.clock, half: 2 });
+    world.shots.push({
+      team: 0,
+      by: 4,
+      x: 1040,
+      y: 402,
+      aimX: PITCH.right,
+      aimY: 380,
+      xg: 0.42,
+      t: world.clock,
+      half: world.half,
+    });
+    world.shotArcs.push({
+      team: 0,
+      x: 950,
+      y: 430,
+      tx: PITCH.right,
+      ty: 380,
+      xg: 0.42,
+      t: world.clock,
+      half: world.half,
+    });
   }
 
   function stageFinal() {
+    setFeatureState({
+      formation: '2-1-1',
+      weather: 'clear',
+      score: [3, 2],
+      half: 2,
+      clock: RULES.halfSeconds,
+      phase: 'full',
+      xg: [2.18, 1.47],
+      possession: [56, 44],
+      kind: 'full',
+      champion: 0,
+      ticker: 'FULL TIME: Cobalt Harbour 3-2 Ember Athletic · HARBOR CUP CHAMPIONS!',
+    });
     lineUpEveryone();
-    world.score[0] = 3;
-    world.score[1] = 2;
-    world.half = 2;
-    world.clock = RULES.halfSeconds;
-    world.phase = 'full';
 
-    placeAt(world.players[4], 900, 340);
-    placeAt(world.players[9], 380, 450);
+    placeAt(world.players[4], 880, 336);
+    placeAt(world.players[9], 400, 452);
     setBall({ x: PITCH.centreX, y: PITCH.centreY });
-    seedShotCounts(13, 10);
+    seedShotCounts(15, 11);
+    if (crowd && typeof crowd.celebrate === 'function') crowd.celebrate(true);
   }
 
   function stageShot(name = 'kickoff') {

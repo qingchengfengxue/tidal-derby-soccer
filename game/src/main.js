@@ -1,12 +1,13 @@
 import { RULES } from './config.js';
 import { createRandom } from './random.js';
 import {
-  EVENT_FULL, EVENT_GOAL, EVENT_HALF, EVENT_KICKOFF,
-  EVENT_PASS, EVENT_SAVE, EVENT_SHOT, EVENT_TACKLE, createWorld,
+  EVENT_FORMATION, EVENT_FULL, EVENT_GOAL, EVENT_HALF, EVENT_KICKOFF,
+  EVENT_PASS, EVENT_PENALTY, EVENT_REPLAY, EVENT_SAVE, EVENT_SHOT,
+  EVENT_TACKLE, EVENT_WEATHER, createWorld,
 } from './world.js';
 import {
-  ACTION_CONFIRM, ACTION_PASS, ACTION_PAUSE,
-  ACTION_SHOOT, ACTION_SWITCH, createInput,
+  ACTION_CONFIRM, ACTION_FORMATION, ACTION_PASS, ACTION_PAUSE,
+  ACTION_REPLAY, ACTION_SHOOT, ACTION_SWITCH, ACTION_WEATHER, createInput,
 } from './input.js';
 import { SCREEN_PLAY, SCREEN_PAUSED, SCREEN_TITLE, createRenderer } from './render.js';
 import { createCrowd } from './crowd.js';
@@ -25,7 +26,7 @@ const crowd = createCrowd(random);
 const renderer = createRenderer(canvas, crowd);
 const audio = createAudio();
 const input = createInput(canvas);
-const shotStage = createShotStage(world);
+const shotStage = createShotStage(world, crowd);
 
 let screen = SCREEN_TITLE;
 let previousTime = performance.now();
@@ -43,15 +44,19 @@ function reactToEvents(mask) {
     audio.roar();
   }
   if (mask & EVENT_SHOT) audio.shot();
-  if ((mask & EVENT_PASS) || (mask & EVENT_TACKLE) || (mask & EVENT_KICKOFF)) audio.kick();
+  if ((mask & EVENT_PASS) || (mask & EVENT_TACKLE) || (mask & EVENT_KICKOFF)
+    || (mask & EVENT_PENALTY) || (mask & EVENT_FORMATION) || (mask & EVENT_WEATHER)) audio.kick();
   if (mask & EVENT_SAVE) audio.kick();
   if ((mask & EVENT_HALF) || (mask & EVENT_FULL) || (mask & EVENT_KICKOFF)) audio.whistle();
+  if (mask & EVENT_REPLAY) audio.whistle();
 }
 
 function updateStatus() {
   if (!status) return;
   const seconds = Math.floor(world.clock);
-  status.textContent = `Tidal Derby: Cobalt Harbour ${world.score[0]}, Ember Athletic ${world.score[1]}, half ${world.half}, ${seconds} seconds, ${screen}`;
+  status.textContent = `Tidal Derby v4: Cobalt Harbour ${world.score[0]}, Ember Athletic ${world.score[1]}, `
+    + `half ${world.half}, ${seconds} seconds, ${screen}, ${world.formationName}, ${world.weatherName}, `
+    + `xG ${world.xg[0].toFixed(2)}-${world.xg[1].toFixed(2)}`;
 }
 
 function advanceSimulation(dt, actions) {
@@ -65,9 +70,26 @@ function advanceSimulation(dt, actions) {
   }
 }
 
-function handlePlayInput(actionsMask) {
+function handleFeatureKeys(mask) {
+  if (mask & ACTION_FORMATION) world.cycleFormation();
+  if (mask & ACTION_WEATHER) world.cycleWeather();
+  if (mask & ACTION_REPLAY) world.startReplay();
+  reactToEvents(world.consumeEvents());
+}
+
+function handlePlayInput(actionsMask, dt) {
   if (actionsMask & ACTION_PAUSE) {
     screen = SCREEN_PAUSED;
+    return;
+  }
+  handleFeatureKeys(actionsMask);
+  if (world.phase === 'penalties') {
+    if (actionsMask & ACTION_CONFIRM) world.takePenalty(input.aim());
+    reactToEvents(world.consumeEvents());
+    return;
+  }
+  if (world.replay.active) {
+    world.stepReplay(dt);
     return;
   }
   if (actionsMask & ACTION_SWITCH) world.cycleHuman();
@@ -90,7 +112,7 @@ function frame(now) {
     } else if (screen === SCREEN_PAUSED) {
       if (actionsMask & (ACTION_PAUSE | ACTION_CONFIRM)) screen = SCREEN_PLAY;
     } else {
-      handlePlayInput(actionsMask);
+      handlePlayInput(actionsMask, dt);
     }
   }
 
