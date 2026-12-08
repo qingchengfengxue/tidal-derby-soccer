@@ -1,123 +1,110 @@
-// Boot and the single loop. Input is sampled each frame, the match advances in
-// fixed 1/60 s steps, then the renderer paints. ?shot=<name>&seed=<n> stages one
-// of the four screenshot scenes and paints it twice before setting __shotReady.
 import { RULES } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, EVENT_GOAL, EVENT_SAVE, EVENT_SHOT, EVENT_PASS, EVENT_TACKLE, EVENT_HALF, EVENT_FULL, EVENT_KICKOFF } from './world.js';
-import { createInput, ACTION_PASS, ACTION_SHOOT, ACTION_SWITCH, ACTION_PAUSE, ACTION_CONFIRM } from './input.js';
-import { createRenderer, SCREEN_TITLE, SCREEN_PLAY, SCREEN_PAUSED } from './render.js';
+import {
+  EVENT_FULL, EVENT_GOAL, EVENT_HALF, EVENT_KICKOFF,
+  EVENT_PASS, EVENT_SAVE, EVENT_SHOT, EVENT_TACKLE, createWorld,
+} from './world.js';
+import {
+  ACTION_CONFIRM, ACTION_PASS, ACTION_PAUSE,
+  ACTION_SHOOT, ACTION_SWITCH, createInput,
+} from './input.js';
+import { SCREEN_PLAY, SCREEN_PAUSED, SCREEN_TITLE, createRenderer } from './render.js';
 import { createCrowd } from './crowd.js';
 import { createAudio } from './audio.js';
 import { createShotStage } from './shots.js';
 
-const params = new URLSearchParams(window.location.search);
-const shot = params.get('shot');
-const seedParam = Number.parseInt(params.get('seed') ?? '', 10);
-const seed = Number.isInteger(seedParam) ? seedParam : 20261208;
+const parameters = new URLSearchParams(window.location.search);
+const seed = Number(parameters.get('seed')) || 20261207;
+const shotName = parameters.get('shot');
 
 const canvas = document.getElementById('game');
 const status = document.getElementById('status');
 const random = createRandom(seed);
 const world = createWorld(random);
-const crowd = createCrowd(createRandom(seed + 7));
+const crowd = createCrowd(random);
 const renderer = createRenderer(canvas, crowd);
 const audio = createAudio();
 const input = createInput(canvas);
 const shotStage = createShotStage(world);
 
 let screen = SCREEN_TITLE;
-world.state.phase = 'title'; // the title banner shows until the kickoff is confirmed
+let previousTime = performance.now();
 let accumulator = 0;
-let last = performance.now();
-let clockTime = 0;
-let crowdPhase = 0;
+let shotFrames = 0;
 
-function announce(message) {
-  status.textContent = message;
+if (shotName) {
+  shotStage.stageShot(shotName);
+  screen = shotName === 'kickoff' || shotName === 'final' ? SCREEN_TITLE : SCREEN_PLAY;
 }
 
-function react(events) {
-  if (events & EVENT_GOAL) {
+function reactToEvents(mask) {
+  if (mask & EVENT_GOAL) {
     crowd.celebrate();
     audio.roar();
-    announce(`Goal. ${world.state.eventText}`);
   }
-  if (events & EVENT_SAVE) {
-    audio.whistle();
-    announce('Great save by the keeper.');
-  }
-  if (events & EVENT_SHOT) audio.shot();
-  if (events & EVENT_PASS) audio.kick();
-  if (events & EVENT_TACKLE) audio.kick();
-  if (events & EVENT_HALF) audio.whistle();
-  if (events & EVENT_FULL) audio.whistle();
-  if (events & EVENT_KICKOFF) announce('Kick off.');
+  if (mask & EVENT_SHOT) audio.shot();
+  if ((mask & EVENT_PASS) || (mask & EVENT_TACKLE) || (mask & EVENT_KICKOFF)) audio.kick();
+  if (mask & EVENT_SAVE) audio.kick();
+  if ((mask & EVENT_HALF) || (mask & EVENT_FULL) || (mask & EVENT_KICKOFF)) audio.whistle();
 }
 
-function handleActions() {
-  const actions = input.takeActions();
-  if (actions & ACTION_PAUSE && screen === SCREEN_PLAY) {
+function updateStatus() {
+  if (!status) return;
+  const seconds = Math.floor(world.clock);
+  status.textContent = `Tidal Derby: Cobalt Harbour ${world.score[0]}, Ember Athletic ${world.score[1]}, half ${world.half}, ${seconds} seconds, ${screen}`;
+}
+
+function advanceSimulation(dt, actions) {
+  accumulator += dt;
+  let stepActions = actions;
+  while (accumulator >= RULES.step) {
+    world.step(RULES.step, stepActions);
+    accumulator -= RULES.step;
+    stepActions = { mx: stepActions.mx, my: stepActions.my, sprint: stepActions.sprint };
+    reactToEvents(world.consumeEvents());
+  }
+}
+
+function handlePlayInput(actionsMask) {
+  if (actionsMask & ACTION_PAUSE) {
     screen = SCREEN_PAUSED;
-    announce('Paused.');
-  } else if (actions & ACTION_PAUSE && screen === SCREEN_PAUSED) {
-    screen = SCREEN_PLAY;
-  } else if (actions & ACTION_CONFIRM && screen === SCREEN_TITLE) {
-    world.reset();
-    screen = SCREEN_PLAY;
-    audio.ensure();
-    announce('Tidal Derby. Kick off.');
-  } else if (actions & ACTION_CONFIRM && screen === SCREEN_PAUSED) {
-    screen = SCREEN_PLAY;
+    return;
   }
-  if (screen !== SCREEN_PLAY) return;
-  if (actions & ACTION_SWITCH) {
-    world.selectNearest();
-    announce('Switched player.');
-  }
-  if (actions & ACTION_PASS) react(world.passFrom(world.state.players[world.state.controlled]));
-  if (actions & ACTION_SHOOT) react(world.shootFrom(world.state.players[world.state.controlled]));
-}
-
-function stepWorld() {
-  const direction = input.direction();
-  const events = world.step(RULES.step, direction);
-  if (events) react(events);
-}
-
-function runShot(name) {
-  const result = shotStage.stageShot(name);
-  let painted = 0;
-  function paint() {
-    renderer.draw(world.state, result.screen, 1.4, 0.4);
-    painted += 1;
-    if (painted < 2) requestAnimationFrame(paint);
-    else window.__shotReady = true;
-  }
-  requestAnimationFrame(paint);
+  if (actionsMask & ACTION_SWITCH) world.cycleHuman();
+  advanceSimulation(actionsMask === 0
+    ? input.direction()
+    : { ...input.direction(), pass: !!(actionsMask & ACTION_PASS), shoot: !!(actionsMask & ACTION_SHOOT) });
 }
 
 function frame(now) {
-  requestAnimationFrame(frame);
-  const elapsed = Math.min((now - last) / 1000, 0.25);
-  last = now;
-  clockTime += elapsed;
-  crowdPhase += elapsed * 0.2;
-  crowd.update(elapsed);
-  handleActions();
-  if (screen === SCREEN_PLAY) {
-    accumulator += elapsed;
-    while (accumulator >= RULES.step) {
-      stepWorld();
-      accumulator -= RULES.step;
+  const dt = Math.min((now - previousTime) / 1000, 0.1);
+  previousTime = now;
+  const actionsMask = input.takeActions();
+
+  if (!shotName) {
+    if (screen === SCREEN_TITLE) {
+      if (actionsMask & (ACTION_CONFIRM | ACTION_PASS | ACTION_SHOOT)) {
+        screen = SCREEN_PLAY;
+        audio.whistle();
+      }
+    } else if (screen === SCREEN_PAUSED) {
+      if (actionsMask & (ACTION_PAUSE | ACTION_CONFIRM)) screen = SCREEN_PLAY;
+    } else {
+      handlePlayInput(actionsMask);
     }
-  } else {
-    accumulator = 0;
   }
-  renderer.draw(world.state, screen, clockTime, crowdPhase);
+
+  crowd.update(dt);
+  renderer.draw(world, screen, now / 1000);
+  updateStatus();
+
+  if (shotName) {
+    shotFrames += 1;
+    if (shotFrames >= 2) window.__shotReady = true;
+  }
+
+  requestAnimationFrame(frame);
 }
 
-if (shot) runShot(shot);
-else {
-  announce('Tidal Derby. Press Space or click to kick off.');
-  requestAnimationFrame(frame);
-}
+window.TidalDerby = { world, crowd, renderer, audio, input, get screen() { return screen; } };
+requestAnimationFrame(frame);

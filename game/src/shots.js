@@ -1,109 +1,162 @@
-// The four screenshot scenes. Each one arranges the real match state into a
-// representative moment and paints it with the game's own renderer, so every
-// frame is genuinely what the game looks like at that point.
-import { PITCH, RULES } from './config.js';
+import { FORMATION, PITCH, RULES } from './config.js';
 
-const STEP = RULES.step;
-
-/** Move a player to a spot without waiting for the AI to walk there. */
-function place(player, x, y) {
-  player.x = x;
-  player.y = y;
-  player.vx = 0;
-  player.vy = 0;
-}
-
-function stage(name, world) {
-  const state = world.state;
-  world.reset();
-
-  if (name === 'kickoff') {
-    // Title frame: both sides lined up around the centre circle.
-    state.phase = 'title';
-    world.placeKickoff(0);
-    return { screen: 'title' };
-  }
-
-  if (name === 'build') {
-    // A passing move: Cobalt's midfielder threads one forward between the lines.
-    state.phase = 'play';
-    state.half = 1;
-    state.score[0] = 1;
-    state.score[1] = 1;
-    state.clock = RULES.halfSeconds * 0.55;
-    world.placeKickoff(0);
-    place(state.players[3], 470, 336);
-    place(state.players[4], 690, 300);
-    place(state.players[1], 300, 250);
-    place(state.players[2], 305, 520);
-    place(state.players[8], 620, 430);
-    place(state.players[9], 780, 330);
-    place(state.players[7], 545, 470);
-    place(state.players[6], 545, 270);
-    world.giveBall(state.players[3]);
-    state.controlled = 3;
-    world.passFrom(state.players[3]);
-    return { screen: 'play' };
-  }
-
-  if (name === 'strike') {
-    // The cover: the Cobalt striker has broken clear and drives at the far corner.
-    state.phase = 'play';
-    state.half = 2;
-    state.score[0] = 2;
-    state.score[1] = 1;
-    state.clock = RULES.halfSeconds * 1.45;
-    world.placeKickoff(0);
-    const striker = state.players[4];
-    place(striker, 1060, 352);
-    place(state.players[0], 1212, 392);   // Ember keeper
-    place(state.players[9], 930, 430);
-    place(state.players[7], 880, 300);
-    place(state.players[3], 720, 400);
-    place(state.players[8], 640, 470);
-    world.giveBall(striker);
-    state.controlled = 4;
-    // Send the ball away with real velocity and a rising arc; the renderer draws the trail.
-    const ball = state.ball;
-    ball.owner = -1;
-    ball.x = striker.x + 42;
-    ball.y = striker.y - 26;
-    ball.z = 44;
-    ball.vx = 660;
-    ball.vy = -210;
-    ball.vz = 100;
-    ball.spin = 5.6;
-    state.shots[0] = 1;
-    return { screen: 'play' };
-  }
-
-  if (name === 'final') {
-    // Full time: the final score is up and the crowd is still celebrating.
-    state.phase = 'full';
-    state.half = 2;
-    state.score[0] = 3;
-    state.score[1] = 2;
-    state.clock = RULES.halfSeconds * 2;
-    state.eventText = 'FULL TIME';
-    state.eventTimer = Infinity;
-    state.shots[0] = 14;
-    state.shots[1] = 9;
-    state.passes[0] = 61;
-    state.passes[1] = 48;
-    world.placeKickoff(0);
-    state.controlled = 4;
-    return { screen: 'play' };
-  }
-
-  world.reset();
-  return { screen: 'title' };
-}
-
+// Arranges believable match stills by placing entities directly, never by simulating.
 export function createShotStage(world) {
-  function stageShot(name) {
-    return stage(name, world);
+  function placeAt(player, x, y) {
+    player.x = x;
+    player.y = y;
+    player.vx = 0;
+    player.vy = 0;
+    player.fx = player.team === 0 ? 1 : -1;
+    player.fy = 0;
+    player.stamina = Math.max(0.7, player.stamina);
+    player.cooldown = 0;
   }
+
+  function lineUpEveryone() {
+    for (const player of world.players) {
+      const slot = FORMATION[player.slot];
+      placeAt(
+        player,
+        player.team === 0
+          ? PITCH.left + slot.x * PITCH.width
+          : PITCH.right - slot.x * PITCH.width,
+        PITCH.top + slot.y * PITCH.height,
+      );
+    }
+  }
+
+  function setBall(overrides) {
+    Object.assign(world.ball, {
+      x: PITCH.centreX,
+      y: PITCH.centreY,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      owner: null,
+      spin: 0,
+      kickLock: 0,
+      lastKicker: -1,
+    }, overrides);
+    world.ballTrail.length = 0;
+  }
+
+  function seedTrail(fromX, fromY, toX, toY, samples = 9) {
+    for (let i = 0; i < samples; i += 1) {
+      const ratio = i / samples;
+      world.ballTrail.push({
+        x: fromX + (toX - fromX) * ratio,
+        y: fromY + (toY - fromY) * ratio,
+        z: 0,
+      });
+    }
+  }
+
+  function seedShotCounts(cobalt, ember) {
+    world.shots.length = 0;
+    for (let i = 0; i < cobalt; i += 1) {
+      world.shots.push({ team: 0, by: 4, x: 960, y: 392, t: i * 7 + 3, half: i > 6 ? 2 : 1 });
+    }
+    for (let i = 0; i < ember; i += 1) {
+      world.shots.push({ team: 1, by: 9, x: 320, y: 392, t: i * 8 + 5, half: i > 5 ? 2 : 1 });
+    }
+  }
+
+  function stageKickoff() {
+    lineUpEveryone();
+    world.score[0] = 0;
+    world.score[1] = 0;
+    world.half = 1;
+    world.clock = 0;
+    world.phase = 'kickoff';
+    world.kickoffTimer = 1e6;
+    setBall({ x: PITCH.centreX, y: PITCH.centreY, owner: world.players[3].index });
+    seedShotCounts(0, 0);
+  }
+
+  function stageBuild() {
+    lineUpEveryone();
+    world.score[0] = 1;
+    world.score[1] = 1;
+    world.half = 1;
+    world.clock = 31;
+    world.phase = 'play';
+
+    placeAt(world.players[3], 596, 392);
+    placeAt(world.players[4], 772, 300);
+    placeAt(world.players[8], 706, 442);
+    placeAt(world.players[6], 830, 388);
+    setBall({ x: 652, y: 372, vx: 520, vy: -150, spin: 0.9, kickLock: 0.1, lastKicker: 3 });
+    seedTrail(596, 392, 652, 372);
+
+    seedShotCounts(4, 3);
+    world.passes.length = 0;
+    world.passes.push({ team: 0, from: 3, to: 4, x: 652, y: 372, t: world.clock, half: 1 });
+  }
+
+  function stageStrike() {
+    lineUpEveryone();
+    world.score[0] = 2;
+    world.score[1] = 1;
+    world.half = 2;
+    world.clock = 68;
+    world.phase = 'play';
+
+    placeAt(world.players[4], 988, 430);
+    placeAt(world.players[3], 862, 322);
+    placeAt(world.players[6], 930, 474);
+    placeAt(world.players[5], 1212, 392);
+    setBall({
+      x: 1012,
+      y: 418,
+      z: 22,
+      vx: 630,
+      vy: -70,
+      vz: 190,
+      spin: 2.4,
+      kickLock: 0.14,
+      lastKicker: 4,
+    });
+    seedTrail(956, 438, 1012, 418);
+
+    seedShotCounts(8, 7);
+    world.shots.push({ team: 0, by: 4, x: 1012, y: 418, t: world.clock, half: 2 });
+  }
+
+  function stageFinal() {
+    lineUpEveryone();
+    world.score[0] = 3;
+    world.score[1] = 2;
+    world.half = 2;
+    world.clock = RULES.halfSeconds;
+    world.phase = 'full';
+
+    placeAt(world.players[4], 900, 340);
+    placeAt(world.players[9], 380, 450);
+    setBall({ x: PITCH.centreX, y: PITCH.centreY });
+    seedShotCounts(13, 10);
+  }
+
+  function stageShot(name = 'kickoff') {
+    switch (name) {
+      case 'build':
+        stageBuild();
+        break;
+      case 'strike':
+        stageStrike();
+        break;
+      case 'final':
+        stageFinal();
+        break;
+      case 'kickoff':
+      default:
+        stageKickoff();
+        break;
+    }
+    world.events = 0;
+    return name;
+  }
+
   return { stageShot };
 }
-
-export const SHOT_NAMES = ['kickoff', 'build', 'strike', 'final'];
