@@ -34,7 +34,7 @@ let shotFrames = 0;
 
 if (shotName) {
   shotStage.stageShot(shotName);
-  screen = shotName === 'kickoff' || shotName === 'final' ? SCREEN_TITLE : SCREEN_PLAY;
+  screen = shotName === 'kickoff' ? SCREEN_TITLE : SCREEN_PLAY;
 }
 
 function reactToEvents(mask) {
