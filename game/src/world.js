@@ -1,4 +1,4 @@
-import { FORMATION, PITCH, RULES } from './config.js';
+import { FORMATION, PITCH, RULES, TEAMS } from './config.js';
 import {
   FORMATIONS, FORMATION_ORDER, WEATHER, WEATHER_ORDER,
   createCommentary, createPenaltyShootout, createReplayBuffer, estimateXG, getFormation, getWeather,
@@ -51,9 +51,20 @@ function ownGoalX(team) {
 }
 
 export function createWorld(random) {
-  let formationName = '2-1-1';
+  let formationName = '4-3-3';
   let weatherName = 'clear';
   const players = [];
+  // Live, state-driven numbers for the six-cell v6 data panel.
+  const stats = [0, 1].map(() => ({
+    passAttempts: 0,
+    passFound: 0,
+    through: 0,
+    tackles: 0,
+    shots: 0,
+    onTarget: 0,
+    chain: 0,
+    lastChainTime: -10,
+  }));
 
   for (let team = 0; team < 2; team += 1) {
     for (let slot = 0; slot < FORMATIONS[formationName].length; slot += 1) {
@@ -66,6 +77,7 @@ export function createWorld(random) {
         role: place.role,
         number: place.number,
         short: place.short,
+        name: TEAMS[team].names[slot] || place.short,
         x: home.x,
         y: home.y,
         hx: home.x,
@@ -101,6 +113,8 @@ export function createWorld(random) {
   const world = {
     players,
     ball,
+    stats,
+    lastPass: null,
     score: [0, 0],
     clock: 0,
     half: 1,
@@ -112,7 +126,7 @@ export function createWorld(random) {
     tackles: [],
     saves: [],
     ballTrail: [],
-    humanIndex: 3,
+    humanIndex: 9,
     kickoffTeam: 0,
     kickoffTimer: 0,
     goalTimer: 0,
@@ -330,7 +344,10 @@ export function createWorld(random) {
     player.fy = ny;
 
     world.events |= EVENT_PASS;
-    world.passes.push({
+    const through = (target.x - player.x) * ATTACK_DIRECTION[player.team] > 230;
+    stats[player.team].passAttempts += 1;
+    if (through) stats[player.team].through += 1;
+    const pass = {
       team: player.team,
       from: player.index,
       to: target.index,
@@ -340,7 +357,10 @@ export function createWorld(random) {
       ty: target.y,
       t: world.clock,
       half: world.half,
-    });
+      through,
+    };
+    world.passes.push(pass);
+    world.lastPass = pass;
     if (world.passes.length > 12) world.passes.shift();
     commentary.say('pass', world, { team: player.team });
     return true;
@@ -385,6 +405,12 @@ export function createWorld(random) {
       half: world.half,
     };
     shot.xg = estimateXG(shot, world);
+    // On target is derived from the actual goal mouth, flight height and the
+    // deterministic PRNG; the HUD never invents this number.
+    shot.onTarget = aimY > PITCH.goalTop + 6 && aimY < PITCH.goalBottom - 6
+      && ball.vz < 300 && random() < 0.72;
+    stats[player.team].shots += 1;
+    if (shot.onTarget) stats[player.team].onTarget += 1;
     world.xg[player.team] = Math.round((world.xg[player.team] + shot.xg) * 100) / 100;
     world.shots.push(shot);
     world.shotArcs.push({
@@ -429,6 +455,18 @@ export function createWorld(random) {
     if (ball.owner !== null || ball.kickLock > 0 || ball.z > 28) return;
     const receiver = selectNearest(ball.x, ball.y);
     if (receiver && distanceBetween(receiver.x, receiver.y, ball.x, ball.y) < RULES.trapRange) {
+      const pass = world.lastPass;
+      if (pass && world.clock - pass.t < 5) {
+        if (pass.team === receiver.team) {
+          const teamStats = stats[receiver.team];
+          teamStats.passFound += 1;
+          teamStats.chain = world.clock - teamStats.lastChainTime <= 8
+            ? teamStats.chain + 1
+            : 1;
+          teamStats.lastChainTime = world.clock;
+        }
+        world.lastPass = null;
+      }
       giveBall(receiver);
     }
   }
@@ -436,7 +474,7 @@ export function createWorld(random) {
   function resolveKeeperSaves() {
     if (ball.owner !== null) return;
     for (let team = 0; team < 2; team += 1) {
-      const keeper = players[team * FORMATIONS[formationName].length];
+      const keeper = players.find((player) => player.team === team && player.role === 'gk');
       const travellingHome = team === 0 ? ball.vx < -12 : ball.vx > 12;
       if (!travellingHome) continue;
       const nearMouth = ball.y > PITCH.goalTop - 22 && ball.y < PITCH.goalBottom + 22;
@@ -468,6 +506,9 @@ export function createWorld(random) {
         challenger.cooldown = 2;
         carrier.cooldown = 1;
         world.events |= EVENT_TACKLE;
+        stats[challenger.team].tackles += 1;
+        stats[challenger.team].chain = 0;
+        world.lastPass = null;
         world.tackles.push({
           team: challenger.team,
           x: carrier.x,
@@ -588,12 +629,12 @@ export function createWorld(random) {
 
     const homeY = PITCH.top + shape[player.slot].y * PITCH.height;
     const coverX = clamp(
-      defensiveX + (ball.x - defensiveX) * 0.42 + direction * (player.slot - 2) * 24,
+      defensiveX + (ball.x - defensiveX) * 0.42 + direction * (player.slot - 5) * 12,
       PITCH.left + 24,
       PITCH.right - 24,
     );
     const coverY = clamp(
-      (carrier ? carrier.y : ball.y) * 0.55 + homeY * 0.45 + (player.slot - 2) * 16,
+      (carrier ? carrier.y : ball.y) * 0.55 + homeY * 0.45 + (player.slot - 5) * 8,
       PITCH.top + 24,
       PITCH.bottom - 24,
     );

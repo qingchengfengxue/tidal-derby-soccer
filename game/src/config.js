@@ -1,23 +1,25 @@
-// Shared constants for Tidal Derby v4. All coordinates are logical 1280x720 pixels.
+// Shared constants for Tidal Derby v6. All coordinates are logical 1280x720 pixels.
 
 export const VIEW = { width: 1280, height: 720 };
 
-// v4: a wider, taller pitch with the same deterministic logical coordinate space.
+// v6: a regulation-shaped 11-a-side pitch inside a full stadium bowl. The inset
+// left/right and top/bottom margins are the painted stands, so the play surface
+// itself keeps a recognisable 2.2:1 broadcast aspect.
 export const PITCH = {
-  left: 28,
-  top: 112,
-  right: 1252,
-  bottom: 672,
-  width: 1224,
-  height: 560,
+  left: 96,
+  top: 130,
+  right: 1184,
+  bottom: 618,
+  width: 1088,
+  height: 488,
   centreX: 640,
-  centreY: 392,
-  goalTop: 310,
-  goalBottom: 474,
-  penaltyDepth: 112,
-  sixYardDepth: 48,
-  penaltySpot: 82,
-  cornerArc: 15,
+  centreY: 374,
+  goalTop: 289,
+  goalBottom: 459,
+  penaltyDepth: 118,
+  sixYardDepth: 52,
+  penaltySpot: 84,
+  cornerArc: 14,
 };
 
 export const TEAMS = [
@@ -25,26 +27,38 @@ export const TEAMS = [
     name: 'Cobalt Harbour',
     short: 'COB',
     kit: '#2f7bff',
+    kitDark: '#1b4fae',
     trim: '#eaf5ff',
     skin: '#f2c9a2',
+    keeper: '#ffd257',
+    names: ['HALDEN', 'RUSSO', 'LINDE', 'BASTION', 'ANCHOR', 'PIVOT', 'ENGINE', 'MARLOW', 'SABLE', 'BLADE', 'FINCH'],
   },
   {
     name: 'Ember Athletic',
     short: 'EMB',
-    kit: '#ff6a2b',
+    kit: '#ff5a36',
+    kitDark: '#b8331c',
     trim: '#ffe9cf',
     skin: '#c78a60',
+    keeper: '#68e39b',
+    names: ['ROURKE', 'TALLA', 'MENDOZA', 'SORIA', 'BRANN', 'KIRBY', 'DANTE', 'PICO', 'VALEN', 'NORTH', 'ARLO'],
   },
 ];
 
-// Default shape; the three v4 formations live in features.js so they can be
-// switched at runtime by T and read by the source-outline judge.
+// Fallback shape: a complete 4-3-3 eleven. The three switchable v6 shapes live
+// in features.js so the source outline shows one clear job per file.
 export const FORMATION = [
-  { role: 'gk', number: 1, short: 'KEEPER', x: 0.08, y: 0.5 },
-  { role: 'df', number: 4, short: 'BASTION', x: 0.27, y: 0.28 },
-  { role: 'df', number: 5, short: 'ANCHOR', x: 0.27, y: 0.72 },
-  { role: 'mf', number: 8, short: 'ENGINE', x: 0.52, y: 0.5 },
-  { role: 'fw', number: 9, short: 'BLADE', x: 0.74, y: 0.5 },
+  { role: 'gk', number: 1, short: 'HALDEN', x: 0.06, y: 0.50 },
+  { role: 'df', number: 2, short: 'RUSSO', x: 0.20, y: 0.18 },
+  { role: 'df', number: 4, short: 'BASTION', x: 0.22, y: 0.40 },
+  { role: 'df', number: 5, short: 'ANCHOR', x: 0.22, y: 0.60 },
+  { role: 'df', number: 3, short: 'LINDE', x: 0.20, y: 0.82 },
+  { role: 'mf', number: 6, short: 'PIVOT', x: 0.42, y: 0.28 },
+  { role: 'mf', number: 8, short: 'ENGINE', x: 0.46, y: 0.50 },
+  { role: 'mf', number: 10, short: 'MARLOW', x: 0.42, y: 0.72 },
+  { role: 'fw', number: 7, short: 'SABLE', x: 0.68, y: 0.20 },
+  { role: 'fw', number: 9, short: 'BLADE', x: 0.74, y: 0.50 },
+  { role: 'fw', number: 11, short: 'FINCH', x: 0.68, y: 0.80 },
 ];
 
 export const CUP = {
@@ -53,9 +67,19 @@ export const CUP = {
   trophy: 'HARBOR CUP CHAMPIONS',
 };
 
+// v6 HUD bands: scoreboard, packed terraces, six live stat cells and ticker.
+export const HUD = {
+  scoreHeight: 86,
+  dataTop: 646,
+  dataHeight: 46,
+  tickerTop: 692,
+  tickerHeight: 28,
+  minimap: { x: 984, y: 444, width: 190, height: 158 },
+};
+
 export const FEATURES = [
   'HARBOR CUP',
-  '5-a-side',
+  '11-a-side',
   '2 halves',
   '3 formations',
   'penalties',

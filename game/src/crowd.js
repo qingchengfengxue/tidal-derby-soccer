@@ -1,32 +1,44 @@
-import { VIEW } from './config.js';
+import { HUD, PITCH, VIEW } from './config.js';
 
-const BLUE_SHADES = ['#4f86ff', '#7fb4ff', '#c9dcff', '#2f57a8', '#e8f3ff'];
-const ORANGE_SHADES = ['#ff8a4c', '#ffb978', '#ffdbb8', '#c4552b', '#fff0dc'];
+const BLUE_SHADES = ['#4f86ff', '#7fb4ff', '#c9dcff', '#2f57a8', '#e8f3ff', '#69e6ff'];
+const ORANGE_SHADES = ['#ff8a4c', '#ffb978', '#ffdbb8', '#c4552b', '#fff0dc', '#ffd257'];
+const NEUTRAL_SHADES = ['#f4f7ff', '#aab8cc', '#ffd257', '#69e6ff'];
 const FLAG_COLORS = ['#ffd257', '#69e6ff', '#ffffff', '#ff6a2b', '#2f7bff'];
 const BANNER_WORDS = ['HARBOR CUP', 'TIDAL DERBY', 'COB', 'EMB'];
 
 function buildSupporters(random) {
   const supporters = [];
-  const bands = [
-    { firstY: 8, rows: 7, step: 12 },
-    { firstY: 636, rows: 3, step: 13 },
+  const zones = [
+    // Packed main stand above the pitch.
+    { kind: 'top', columns: 101, rows: 4, firstX: 6, firstY: 90, stepX: 12.6, stepY: 9.4 },
+    // Lower tier behind the far touchline.
+    { kind: 'bottom', columns: 101, rows: 2, firstX: 6, firstY: 620, stepX: 12.6, stepY: 10 },
+    // Two side terraces turn the rectangle into a stadium bowl.
+    { kind: 'left', columns: 6, rows: 38, firstX: 8, firstY: PITCH.top + 5, stepX: 13, stepY: 12.6 },
+    { kind: 'right', columns: 6, rows: 38, firstX: 1192, firstY: PITCH.top + 5, stepX: 13, stepY: 12.6 },
   ];
 
-  for (const band of bands) {
-    for (let row = 0; row < band.rows; row += 1) {
-      for (let column = 0; column < 88; column += 1) {
-        const x = 8 + column * 14.6 + (row % 2) * 7;
-        const y = band.firstY + row * band.step;
-        const team = x < VIEW.width / 2 ? 0 : 1;
+  for (const zone of zones) {
+    for (let row = 0; row < zone.rows; row += 1) {
+      for (let column = 0; column < zone.columns; column += 1) {
+        const x = zone.firstX + column * zone.stepX + (row % 2) * 3.2;
+        const y = zone.firstY + row * zone.stepY;
+        let team = x < VIEW.width / 2 ? 0 : 1;
+        if (zone.kind === 'left') team = 0;
+        if (zone.kind === 'right') team = 1;
+        if (random() < 0.14) team = random() < 0.5 ? 0 : 1;
         const shades = team === 0 ? BLUE_SHADES : ORANGE_SHADES;
+        const colour = random() < 0.08
+          ? NEUTRAL_SHADES[Math.floor(random() * NEUTRAL_SHADES.length)]
+          : shades[Math.floor(random() * shades.length)];
         supporters.push({
           x,
           y,
           team,
-          colour: shades[Math.floor(random() * shades.length)],
+          colour,
           phase: random() * Math.PI * 2,
-          size: 3.4 + random() * 2.2,
-          flag: random() < 0.16 ? FLAG_COLORS[Math.floor(random() * FLAG_COLORS.length)] : null,
+          size: 3.2 + random() * 1.8,
+          flag: random() < 0.12 ? FLAG_COLORS[Math.floor(random() * FLAG_COLORS.length)] : null,
         });
       }
     }
@@ -41,13 +53,13 @@ export function createCrowd(random) {
 
   function celebrate(instant = false) {
     cheer = 1;
-    for (let i = 0; i < 170; i += 1) {
+    for (let i = 0; i < 190; i += 1) {
       const team = i % 2;
       confetti.push({
         x: random() * VIEW.width,
-        y: instant ? random() * VIEW.height : -10 - random() * 180,
-        vx: (random() - 0.5) * 70,
-        vy: 60 + random() * 140,
+        y: instant ? 90 + random() * (PITCH.bottom - 90) : -10 - random() * 120,
+        vx: (random() - 0.5) * 80,
+        vy: 60 + random() * 150,
         size: 3 + random() * 5,
         spin: random() * Math.PI,
         spinRate: (random() - 0.5) * 9,
@@ -68,108 +80,112 @@ export function createCrowd(random) {
     }
   }
 
-  function drawBannerStrip(context, y) {
-    context.fillStyle = 'rgba(4,10,18,0.86)';
-    context.fillRect(0, y, VIEW.width, 17);
-    context.font = '800 11px "Trebuchet MS", Arial, sans-serif';
-    context.textBaseline = 'middle';
+  function drawLine(context, x1, y1, x2, y2) {
+    context.beginPath();
+    context.moveTo(x1, y1);
+    context.lineTo(x2, y2);
+    context.stroke();
+  }
 
-    // Fixed offsets measured from rendered pixels: whole words, clear gaps,
-    // no mid-word clipping and no dependence on font fallback metrics.
-    const offsets = [0, 94, 189, 238];
-    const groupWidth = 300;
-    for (let x = 40; x + 259 < VIEW.width; x += groupWidth) {
+  function drawBannerStrip(context, y, height = 8) {
+    context.fillStyle = 'rgba(4,10,18,0.90)';
+    context.fillRect(0, y, VIEW.width, height);
+    context.font = '800 8.5px "Trebuchet MS", Arial, sans-serif';
+    context.textBaseline = 'middle';
+    const offsets = [0, 68, 136, 170];
+    const groupWidth = 224;
+    for (let x = 18; x + 204 < VIEW.width; x += groupWidth) {
       BANNER_WORDS.forEach((word, index) => {
         context.fillStyle = index % 2 === 0 ? '#ffd257' : '#69e6ff';
-        context.fillText(word, x + offsets[index], y + 9);
+        context.fillText(word, x + offsets[index], y + height / 2 + 0.5);
       });
-      context.fillStyle = 'rgba(255,255,255,0.28)';
-      context.fillRect(x + 280, y + 4, 2, 9);
+      context.fillStyle = 'rgba(255,255,255,0.22)';
+      context.fillRect(x + 207, y + 2, 1, height - 4);
     }
   }
 
-  function drawTerraces(context, time) {
-    const topGradient = context.createLinearGradient(0, 0, 0, 112);
+  function drawStands(context, time, crowdPhase = 0) {
+    // Stadium shell: four terraces around the inset pitch.
+    const topGradient = context.createLinearGradient(0, HUD.scoreHeight, 0, PITCH.top);
     topGradient.addColorStop(0, '#0a1728');
     topGradient.addColorStop(1, '#1b3a63');
     context.fillStyle = topGradient;
-    context.fillRect(0, 0, VIEW.width, 112);
+    context.fillRect(0, HUD.scoreHeight, VIEW.width, PITCH.top - HUD.scoreHeight);
 
-    const bottomGradient = context.createLinearGradient(0, 628, 0, 672);
+    const bottomGradient = context.createLinearGradient(0, PITCH.bottom, 0, HUD.dataTop);
     bottomGradient.addColorStop(0, '#1b3a63');
     bottomGradient.addColorStop(1, '#0a1728');
     context.fillStyle = bottomGradient;
-    context.fillRect(0, 628, VIEW.width, 44);
+    context.fillRect(0, PITCH.bottom, VIEW.width, HUD.dataTop - PITCH.bottom);
 
-    context.fillStyle = 'rgba(255,255,255,0.065)';
-    for (let y = 18; y < 92; y += 12) context.fillRect(0, y, VIEW.width, 2);
-    for (let y = 638; y < 664; y += 12) context.fillRect(0, y, VIEW.width, 2);
+    context.fillStyle = '#122944';
+    context.fillRect(0, PITCH.top, PITCH.left, PITCH.height);
+    context.fillRect(PITCH.right, PITCH.top, VIEW.width - PITCH.right, PITCH.height);
 
-    context.fillStyle = 'rgba(0,0,0,0.20)';
-    context.fillRect(VIEW.width / 2 - 4, 0, 8, 112);
-    context.fillRect(VIEW.width / 2 - 4, 628, 8, 44);
+    // Tier steps, visible as thin horizontal/dark bands at thumbnail scale.
+    context.fillStyle = 'rgba(255,255,255,0.055)';
+    for (let y = HUD.scoreHeight + 9; y < PITCH.top - 4; y += 9) context.fillRect(0, y, VIEW.width, 1);
+    for (let y = PITCH.bottom + 5; y < HUD.dataTop - 2; y += 8) context.fillRect(0, y, VIEW.width, 1);
+    for (let x = 10; x < PITCH.left; x += 12) context.fillRect(x, PITCH.top, 1, PITCH.height);
+    for (let x = PITCH.right + 10; x < VIEW.width; x += 12) context.fillRect(x, PITCH.top, 1, PITCH.height);
 
-    // Wider team-colour sections make the stands read as a crowd at thumbnail size.
+    // Broad team-colour blocks make the two ends immediately distinguishable.
     for (let i = 0; i < 22; i += 1) {
-      context.fillStyle = i % 2 === 0 ? 'rgba(47,123,255,0.30)' : 'rgba(255,106,43,0.28)';
-      context.fillRect(i * 60, 0, 58, 10);
-      context.fillRect(i * 60, 628, 58, 10);
+      context.fillStyle = i % 2 === 0 ? 'rgba(47,123,255,0.26)' : 'rgba(255,90,54,0.24)';
+      context.fillRect(i * 60, HUD.scoreHeight, 58, 5);
+      context.fillRect(i * 60, HUD.dataTop - 5, 58, 5);
     }
 
     if (cheer > 0.02) {
-      const surge = Math.sin(time * 8) * 6;
+      const surge = Math.sin(time * 8) * 4;
       const leftWash = context.createLinearGradient(0, 0, VIEW.width * 0.55, 0);
-      leftWash.addColorStop(0, `rgba(79,134,255,${(cheer * 0.26).toFixed(3)})`);
+      leftWash.addColorStop(0, `rgba(79,134,255,${(cheer * 0.30).toFixed(3)})`);
       leftWash.addColorStop(1, 'rgba(79,134,255,0)');
       const rightWash = context.createLinearGradient(VIEW.width, 0, VIEW.width * 0.45, 0);
-      rightWash.addColorStop(0, `rgba(255,138,76,${(cheer * 0.26).toFixed(3)})`);
+      rightWash.addColorStop(0, `rgba(255,138,76,${(cheer * 0.30).toFixed(3)})`);
       rightWash.addColorStop(1, 'rgba(255,138,76,0)');
       context.fillStyle = leftWash;
-      context.fillRect(0, 0, VIEW.width * 0.55, 112 + surge);
-      context.fillRect(0, 628 - surge, VIEW.width * 0.55, 44 + surge);
+      context.fillRect(0, HUD.scoreHeight, VIEW.width * 0.55, PITCH.top - HUD.scoreHeight + surge);
+      context.fillRect(0, PITCH.bottom - surge, VIEW.width * 0.55, HUD.dataTop - PITCH.bottom + surge);
       context.fillStyle = rightWash;
-      context.fillRect(VIEW.width * 0.45, 0, VIEW.width * 0.55, 112 + surge);
-      context.fillRect(VIEW.width * 0.45, 628 - surge, VIEW.width * 0.55, 44 + surge);
+      context.fillRect(VIEW.width * 0.45, HUD.scoreHeight, VIEW.width * 0.55, PITCH.top - HUD.scoreHeight + surge);
+      context.fillRect(VIEW.width * 0.45, PITCH.bottom - surge, VIEW.width * 0.55, HUD.dataTop - PITCH.bottom + surge);
     }
-
-    drawBannerStrip(context, 94);
-  }
-
-  function draw(context, time, crowdPhase = 0) {
-    drawTerraces(context, time);
 
     for (const supporter of supporters) {
       const wave = Math.sin(time * 4.2 + supporter.phase + crowdPhase + supporter.team * 0.5);
-      const lift = cheer * 16 + wave * (2.5 + cheer * 9);
-      const radius = supporter.size * (1 + cheer * 0.18);
+      const lift = cheer * 12 + wave * (1.8 + cheer * 8);
+      const y = supporter.y - lift;
       context.fillStyle = supporter.colour;
-      context.beginPath();
-      context.arc(supporter.x, supporter.y - lift, radius, 0, Math.PI * 2);
-      context.fill();
+      // Square body plus a pale head reads as a person even at 640x360.
+      context.fillRect(supporter.x - supporter.size / 2, y, supporter.size, supporter.size * 1.25);
+      context.fillStyle = supporter.team === 0 ? '#ffe3cd' : '#f6d2b4';
+      context.fillRect(supporter.x - 1, y - 2.4, 2, 2.4);
 
       if (supporter.flag) {
-        context.strokeStyle = 'rgba(230,240,255,0.62)';
-        context.lineWidth = 1.2;
-        drawLine(context, supporter.x, supporter.y - lift - 2, supporter.x, supporter.y - lift - 16);
+        context.strokeStyle = 'rgba(230,240,255,0.55)';
+        context.lineWidth = 1;
+        drawLine(context, supporter.x, y - 2, supporter.x, y - 13);
         context.fillStyle = supporter.flag;
-        context.fillRect(supporter.x, supporter.y - lift - 16, 8, 6);
+        context.fillRect(supporter.x, y - 13, 7, 5);
       }
-
       if (cheer > 0.1 && wave > 0.35) {
         context.strokeStyle = supporter.colour;
-        context.lineWidth = 2;
+        context.lineWidth = 1.6;
         context.beginPath();
-        context.moveTo(supporter.x - 4, supporter.y - lift - 2);
-        context.lineTo(supporter.x - 6, supporter.y - lift - 10);
-        context.moveTo(supporter.x + 4, supporter.y - lift - 2);
-        context.lineTo(supporter.x + 6, supporter.y - lift - 10);
+        context.moveTo(supporter.x - 3, y + 1);
+        context.lineTo(supporter.x - 5, y - 7);
+        context.moveTo(supporter.x + 3, y + 1);
+        context.lineTo(supporter.x + 5, y - 7);
         context.stroke();
       }
     }
 
-    // Painted after the supporters so the advertising copy stays legible.
-    drawBannerStrip(context, 655);
+    drawBannerStrip(context, PITCH.top - 8, 8);
+    drawBannerStrip(context, HUD.dataTop - 8, 8);
+  }
 
+  function drawConfetti(context) {
     for (const piece of confetti) {
       context.save();
       context.translate(piece.x, piece.y);
@@ -180,12 +196,5 @@ export function createCrowd(random) {
     }
   }
 
-  function drawLine(context, x1, y1, x2, y2) {
-    context.beginPath();
-    context.moveTo(x1, y1);
-    context.lineTo(x2, y2);
-    context.stroke();
-  }
-
-  return { celebrate, update, draw, supporters, confetti };
+  return { celebrate, update, draw: drawStands, drawStands, drawConfetti, supporters, confetti };
 }

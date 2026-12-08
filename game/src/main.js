@@ -56,7 +56,7 @@ function reactToEvents(mask) {
 function updateStatus() {
   if (!status) return;
   const seconds = Math.floor(world.clock);
-  status.textContent = `Tidal Derby v5: Cobalt Harbour ${world.score[0]}, Ember Athletic ${world.score[1]}, `
+  status.textContent = `Tidal Derby v6 11-a-side: Cobalt Harbour ${world.score[0]}, Ember Athletic ${world.score[1]}, `
     + `half ${world.half}, ${seconds} seconds, ${screen}, ${world.formationName}, ${world.weatherName}, `
     + `xG ${world.xg[0].toFixed(2)}-${world.xg[1].toFixed(2)}`;
 }
